@@ -44,7 +44,7 @@ The deployment defaults can also be set with environment variables:
 
 An explicit flag wins over its environment variable, which wins over the built-in default. Empty environment variables are ignored.
 
-> [!Note]
+> [!Tip]
 > There is also a `zig build --watch` command that can 
 > be used to trigger automatic reload of the WASM-4 
 > cart running in the browser when a file is changed.
