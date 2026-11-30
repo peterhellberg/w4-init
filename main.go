@@ -39,13 +39,13 @@ type ZON struct {
 }
 
 func main() {
-	if err := run(os.Args, os.Stderr); err != nil {
+	if err := run(os.Args, os.Stderr, os.Getenv); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", err)
 		os.Exit(1)
 	}
 }
 
-func parse(args []string, stderr io.Writer) (config, error) {
+func parse(args []string, stderr io.Writer, getenv func(string) string) (config, error) {
 	var cfg config
 
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
@@ -61,9 +61,9 @@ func parse(args []string, stderr io.Writer) (config, error) {
 	}
 
 	flags.StringVar(&cfg.title, "title", "", "The title of the WASM-4 cart")
-	flags.StringVar(&cfg.hostname, "hostname", defaultHostname, "The hostname to deploy the cart bundle to")
-	flags.StringVar(&cfg.serverPath, "server-path", defaultServerPath, "The path on the server games should be uploaded to")
-	flags.StringVar(&cfg.backupPath, "backup-path", defaultBackupPath, "The path to backup the cart bundle to")
+	flags.StringVar(&cfg.hostname, "hostname", envOr(getenv, "W4_INIT_HOSTNAME", defaultHostname), "The hostname to deploy the cart bundle to")
+	flags.StringVar(&cfg.serverPath, "server-path", envOr(getenv, "W4_INIT_SERVER_PATH", defaultServerPath), "The path on the server games should be uploaded to")
+	flags.StringVar(&cfg.backupPath, "backup-path", envOr(getenv, "W4_INIT_BACKUP_PATH", defaultBackupPath), "The path to backup the cart bundle to")
 
 	if err := flags.Parse(args[1:]); err != nil {
 		return cfg, err
@@ -90,8 +90,16 @@ func parse(args []string, stderr io.Writer) (config, error) {
 	return cfg, nil
 }
 
-func run(args []string, stderr io.Writer) error {
-	cfg, err := parse(args, stderr)
+func envOr(getenv func(string) string, key, fallback string) string {
+	if value := getenv(key); value != "" {
+		return value
+	}
+
+	return fallback
+}
+
+func run(args []string, stderr io.Writer, getenv func(string) string) error {
+	cfg, err := parse(args, stderr, getenv)
 	if err != nil {
 		// flag.ContinueOnError reports -h/--help as ErrHelp after printing usage.
 		if errors.Is(err, flag.ErrHelp) {

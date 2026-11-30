@@ -11,6 +11,8 @@ import (
 	"testing"
 )
 
+func emptyEnv(string) string { return "" }
+
 func TestParse(t *testing.T) {
 	tests := []struct {
 		name string
@@ -57,7 +59,7 @@ func TestParse(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := parse(tt.args, io.Discard)
+			got, err := parse(tt.args, io.Discard, emptyEnv)
 			if err != nil {
 				t.Fatalf("parse(%q) error: %v", tt.args, err)
 			}
@@ -68,36 +70,91 @@ func TestParse(t *testing.T) {
 	}
 
 	t.Run("no name", func(t *testing.T) {
-		if _, err := parse([]string{"w4-init"}, io.Discard); err == nil {
+		if _, err := parse([]string{"w4-init"}, io.Discard, emptyEnv); err == nil {
 			t.Error("expected an error")
 		}
 	})
 
 	t.Run("empty name", func(t *testing.T) {
-		if _, err := parse([]string{"w4-init", ""}, io.Discard); err == nil {
+		if _, err := parse([]string{"w4-init", ""}, io.Discard, emptyEnv); err == nil {
 			t.Error("expected an error")
 		}
 	})
 
 	t.Run("degenerate name", func(t *testing.T) {
 		for _, dir := range []string{"foo/..", "foo/../.."} {
-			if _, err := parse([]string{"w4-init", dir}, io.Discard); err == nil {
+			if _, err := parse([]string{"w4-init", dir}, io.Discard, emptyEnv); err == nil {
 				t.Errorf("parse(%q) expected an error", dir)
 			}
 		}
 	})
 
 	t.Run("unknown flag", func(t *testing.T) {
-		if _, err := parse([]string{"w4-init", "-nope", "mycart"}, io.Discard); err == nil {
+		if _, err := parse([]string{"w4-init", "-nope", "mycart"}, io.Discard, emptyEnv); err == nil {
 			t.Error("expected an error")
 		}
 	})
 
 	t.Run("help", func(t *testing.T) {
-		_, err := parse([]string{"w4-init", "-h"}, io.Discard)
+		_, err := parse([]string{"w4-init", "-h"}, io.Discard, emptyEnv)
 		if !errors.Is(err, flag.ErrHelp) {
 			t.Errorf("parse(-h) error = %v, want flag.ErrHelp", err)
 		}
+	})
+}
+
+func TestParseEnvDefaults(t *testing.T) {
+	env := map[string]string{
+		"W4_INIT_HOSTNAME":    "env.example.com",
+		"W4_INIT_SERVER_PATH": "/srv/env",
+		"W4_INIT_BACKUP_PATH": "/env/backups",
+	}
+	getenv := func(key string) string { return env[key] }
+
+	check := func(t *testing.T, getenv func(string) string, args []string, want config) {
+		t.Helper()
+
+		got, err := parse(args, io.Discard, getenv)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got != want {
+			t.Errorf("parse(%q) = %+v, want %+v", args, got, want)
+		}
+	}
+
+	t.Run("env overrides constants", func(t *testing.T) {
+		check(t, getenv, []string{"w4-init", "mycart"}, config{
+			dir:        "mycart",
+			name:       "mycart",
+			title:      "mycart",
+			hostname:   "env.example.com",
+			serverPath: "/srv/env",
+			backupPath: "/env/backups",
+		})
+	})
+
+	t.Run("flags override env", func(t *testing.T) {
+		check(t, getenv, []string{"w4-init", "-hostname", "flag.example.com", "-server-path", "/srv/flag", "-backup-path", "/flag/backups", "mycart"}, config{
+			dir:        "mycart",
+			name:       "mycart",
+			title:      "mycart",
+			hostname:   "flag.example.com",
+			serverPath: "/srv/flag",
+			backupPath: "/flag/backups",
+		})
+	})
+
+	t.Run("empty env uses constants", func(t *testing.T) {
+		check(t, emptyEnv, []string{"w4-init", "mycart"}, config{
+			dir:        "mycart",
+			name:       "mycart",
+			title:      "mycart",
+			hostname:   defaultHostname,
+			serverPath: defaultServerPath,
+			backupPath: defaultBackupPath,
+		})
 	})
 }
 
