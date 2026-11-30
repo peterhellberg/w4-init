@@ -6,39 +6,34 @@ SERVER_PATH=~/public_html/${NAME}
 HOSTNAME=localhost
 BACKUP_PATH=/tmp/
 
+.PHONY: all watch run clean bundle backup deploy
+
 all:
 	zig build
 
-.PHONY: watch
 watch:
 	zig build --watch --debounce 50 --error-style minimal
 
-.PHONY: run
 run:
 	zig build run
 
-.PHONY: clean
 clean:
-	rm -rf .zig-cache zig-out bundle
+	rm -rf .zig-cache zig-out bundle zig-pkg
 
-.PHONY: bundle
-bundle: all
-	@w4 bundle zig-out/bin/cart.wasm --title ${TITLE} --html bundle/${NAME}.html 		# HTML
-	@w4 bundle zig-out/bin/cart.wasm --title ${TITLE} --linux bundle/${NAME}.elf 		# Linux (ELF)
-	@w4 bundle zig-out/bin/cart.wasm --title ${TITLE} --windows bundle/${NAME}.exe 	# Windows (PE32+)
+bundle:
+	@zig build bundle -Dbundle-name=${NAME} -Dbundle-title=${TITLE}
 	@cp zig-out/bin/cart.wasm bundle/${NAME}.wasm
+	@rm -f bundle/${ARCHIVE}
 	@zip -juq bundle/${ARCHIVE} bundle/${NAME}.html bundle/${NAME}.elf bundle/${NAME}.exe bundle/${NAME}.wasm
 	@echo "✔ Updated bundle/${ARCHIVE}"
 
-.PHONY: backup
 backup: bundle
 	@mkdir -p ${BACKUP_PATH}/${NAME}
 	@cp bundle/${NAME}.* ${BACKUP_PATH}/${NAME}/
 	@cp build.zig* ${BACKUP_PATH}/${NAME}/
-	@cp -r --no-preserve=mode src ${BACKUP_PATH}/${NAME}/
+	@cp -R src ${BACKUP_PATH}/${NAME}/
 	@echo "✔ Backed up to ${BACKUP_PATH}/${NAME}"
 
-.PHONY: deploy
 deploy: bundle
 	@ssh ${HOSTNAME} 'mkdir -p ${SERVER_PATH}'
 	@scp -q bundle/${NAME}.html ${HOSTNAME}:${SERVER_PATH}/index.html
