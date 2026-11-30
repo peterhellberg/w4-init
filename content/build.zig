@@ -11,7 +11,7 @@ pub fn build(b: *std.Build) !void {
         .root_source_file = b.path("src/main.zig"),
         .target = b.resolveTargetQuery(.{
             .cpu_arch = .wasm32,
-            .os_tag = .wasi,
+            .os_tag = .freestanding,
         }),
         .optimize = optimize,
     });
