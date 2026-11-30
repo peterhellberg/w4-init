@@ -12,7 +12,7 @@ The Zig build `.target` is declared as `.{ .cpu_arch = .wasm32, .os_tag = .wasi 
 and `.optimize` defaults to `.small`
 
 > [!Important]
-> No need to specify `-Doptimize=small` — pass `-Doptimize=debug` when you want a debug build.
+> No need to specify `-Doptimize=small`
 
 ## Installation
 
