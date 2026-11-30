@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,55 +135,32 @@ func run(args []string, stderr io.Writer, getenv func(string) string) error {
 		return err
 	}
 
-	entries, err := content.ReadDir("content")
+	err = fs.WalkDir(content, "content", func(name string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() {
+			return walkErr
+		}
+
+		return writeFile(cfg, strings.TrimPrefix(name, "content/"))
+	})
 	if err != nil {
 		return err
-	}
-
-	srcEntries, err := content.ReadDir("content/src")
-	if err != nil {
-		return err
-	}
-
-	for _, e := range entries {
-		if !e.IsDir() {
-			if err = writeFile(cfg, e.Name(), replacer); err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		if e.Name() != "src" {
-			continue
-		}
-
-		for _, e := range srcEntries {
-			if !e.IsDir() {
-				if err = writeFile(cfg, "src/"+e.Name(), replacer); err != nil {
-					return err
-				}
-			}
-		}
 	}
 
 	return nil
 }
 
-func writeFile(cfg config, name string, dataFuncs ...dataFunc) error {
+func writeFile(cfg config, name string) error {
 	data, err := content.ReadFile("content/" + name)
 	if err != nil {
 		return fmt.Errorf("writeFile: %w", err)
 	}
 
-	for i := range dataFuncs {
-		data = dataFuncs[i](cfg, name, data)
+	if err = os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		return err
 	}
 
-	return os.WriteFile(name, data, 0o644)
+	return os.WriteFile(name, replacer(cfg, name, data), 0o644)
 }
-
-type dataFunc func(config, string, []byte) []byte
 
 func replacer(cfg config, name string, data []byte) []byte {
 	switch name {
