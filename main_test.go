@@ -3,10 +3,10 @@ package main
 import (
 	"errors"
 	"flag"
+	"hash/crc32"
 	"io"
-	"os"
-	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -158,58 +158,54 @@ func TestParseEnvDefaults(t *testing.T) {
 	})
 }
 
-func TestExtractZON(t *testing.T) {
-	dir := t.TempDir()
-
-	write := func(t *testing.T, name, data string) string {
-		t.Helper()
-
-		p := filepath.Join(dir, name)
-		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
-			t.Fatal(err)
-		}
-
-		return p
+func TestZigIdentifier(t *testing.T) {
+	tests := []struct {
+		name, want string
+	}{
+		{"mycart", "mycart"},
+		{"my-cart", "my_cart"},
+		{"My Cart", "My_Cart"},
+		{"123", "_123"},
+		{"foo.bar", "foo_bar"},
+		{"_foo", "_foo"},
+		{"abcdefghijklmnopqrstuvwxyz1234567890", "abcdefghijklmnopqrstuvwxyz123456"},
+		{"12345678901234567890123456789012", "_1234567890123456789012345678901"},
 	}
 
-	t.Run("name and fingerprint", func(t *testing.T) {
-		p := write(t, "build.zig.zon", ".{\n    .name = .mycart,\n    .fingerprint = 0xdb8d6832bd52cc96,\n}\n")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := zigIdentifier(tt.name); got != tt.want {
+				t.Errorf("zigIdentifier(%q) = %q, want %q", tt.name, got, tt.want)
+			}
+		})
+	}
+}
 
-		zon, err := extractZON(p)
-		if err != nil {
-			t.Fatal(err)
-		}
+func TestNewZON(t *testing.T) {
+	zon, err := newZON("my-cart")
+	if err != nil {
+		t.Fatal(err)
+	}
 
-		if zon.name != ".mycart" {
-			t.Errorf("name = %q, want %q", zon.name, ".mycart")
-		}
+	if zon.name != ".my_cart" {
+		t.Errorf("name = %q, want %q", zon.name, ".my_cart")
+	}
 
-		if zon.fingerprint != "0xdb8d6832bd52cc96" {
-			t.Errorf("fingerprint = %q, want %q", zon.fingerprint, "0xdb8d6832bd52cc96")
-		}
-	})
+	v, err := strconv.ParseUint(zon.fingerprint, 0, 64)
+	if err != nil {
+		t.Fatalf("fingerprint %q: %v", zon.fingerprint, err)
+	}
 
-	t.Run("missing name", func(t *testing.T) {
-		p := write(t, "missing-name.zon", ".{\n    .fingerprint = 0x1,\n}\n")
+	id := uint32(v)
+	checksum := uint32(v >> 32)
 
-		if _, err := extractZON(p); err == nil {
-			t.Error("expected an error")
-		}
-	})
+	if id == 0 || id == 0xffffffff {
+		t.Errorf("id = %d, want a value in [1, 0xffffffff)", id)
+	}
 
-	t.Run("missing fingerprint", func(t *testing.T) {
-		p := write(t, "missing-fingerprint.zon", ".{\n    .name = .mycart,\n}\n")
-
-		if _, err := extractZON(p); err == nil {
-			t.Error("expected an error")
-		}
-	})
-
-	t.Run("missing file", func(t *testing.T) {
-		if _, err := extractZON(filepath.Join(dir, "nope.zon")); err == nil {
-			t.Error("expected an error")
-		}
-	})
+	if want := crc32.ChecksumIEEE([]byte("my_cart")); checksum != want {
+		t.Errorf("checksum = %#x, want %#x", checksum, want)
+	}
 }
 
 func TestEmbeddedContent(t *testing.T) {

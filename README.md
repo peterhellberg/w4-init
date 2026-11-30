@@ -24,7 +24,7 @@ go install github.com/peterhellberg/w4-init@latest
 
 ## Usage
 
-Requires [Zig](https://ziglang.org/download/) 0.17.1 or newer.
+Requires [Zig](https://ziglang.org/download/) 0.17.1 or newer to build the generated cart.
 
 (As well as `npx`, which is part of [Node.js](https://nodejs.org/) these days)
 

@@ -1,15 +1,16 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
+	"crypto/rand"
 	"embed"
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -116,7 +117,7 @@ func run(args []string, stderr io.Writer, getenv func(string) string) error {
 		return err
 	}
 
-	zon, err := initZON(cfg.name)
+	zon, err := newZON(cfg.name)
 	if err != nil {
 		return err
 	}
@@ -225,77 +226,55 @@ func replaceZONValue(data []byte, prefix, value string) []byte {
 	return bytes.Join(lines, []byte("\n"))
 }
 
-func initZON(name string) (ZON, error) {
-	tmp, err := os.MkdirTemp("", "w4-init-")
+func newZON(name string) (ZON, error) {
+	identifier := zigIdentifier(name)
+
+	id, err := randomID()
 	if err != nil {
 		return ZON{}, err
 	}
-	defer os.RemoveAll(tmp)
 
-	cwd, err := os.Getwd()
-	if err != nil {
-		return ZON{}, err
-	}
-	defer os.Chdir(cwd)
+	fingerprint := uint64(id) | uint64(crc32.ChecksumIEEE([]byte(identifier)))<<32
 
-	tmpDir := filepath.Join(tmp, name)
-
-	if err := os.Mkdir(tmpDir, 0o755); err != nil {
-		return ZON{}, err
-	}
-
-	if err := os.Chdir(tmpDir); err != nil {
-		return ZON{}, err
-	}
-
-	cmd := exec.Command("zig", "init")
-
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg == "" {
-			return ZON{}, fmt.Errorf("zig init: %w", err)
-		}
-
-		return ZON{}, fmt.Errorf("zig init: %w: %s", err, msg)
-	}
-
-	zonPath := filepath.Join(tmpDir, "build.zig.zon")
-
-	return extractZON(zonPath)
+	return ZON{
+		name:        "." + identifier,
+		fingerprint: fmt.Sprintf("0x%016x", fingerprint),
+	}, nil
 }
 
-func extractZON(zonPath string) (ZON, error) {
-	var zon ZON
+func zigIdentifier(name string) string {
+	var b strings.Builder
 
-	f, err := os.Open(zonPath)
-	if err != nil {
-		return zon, err
-	}
-	defer f.Close()
+	for i := 0; i < len(name) && b.Len() < 32; i++ {
+		c := name[i]
 
-	scanner := bufio.NewScanner(f)
-
-	for scanner.Scan() {
-		text := strings.TrimSpace(scanner.Text())
-
-		if prefix := ".name = "; strings.HasPrefix(text, prefix) {
-			zon.name = strings.TrimSuffix(strings.TrimPrefix(text, prefix), ",")
-		}
-
-		if prefix := ".fingerprint = "; strings.HasPrefix(text, prefix) {
-			fingerprint, _, _ := strings.Cut(strings.TrimPrefix(text, prefix), ",")
-			zon.fingerprint = fingerprint
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_':
+			b.WriteByte(c)
+		case c >= '0' && c <= '9' && i > 0:
+			b.WriteByte(c)
+		case c >= '0' && c <= '9':
+			b.WriteByte('_')
+			b.WriteByte(c)
+		default:
+			b.WriteByte('_')
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		return zon, err
-	}
+	return b.String()
+}
 
-	if zon.name == "" || zon.fingerprint == "" {
-		return zon, fmt.Errorf("extractZON: no name or fingerprint found in %s", zonPath)
-	}
+func randomID() (uint32, error) {
+	var b [4]byte
 
-	return zon, nil
+	for {
+		if _, err := rand.Read(b[:]); err != nil {
+			return 0, err
+		}
+
+		id := binary.LittleEndian.Uint32(b[:])
+		if id != 0 && id != 0xffffffff {
+			return id, nil
+		}
+	}
 }
