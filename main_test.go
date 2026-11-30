@@ -79,6 +79,14 @@ func TestParse(t *testing.T) {
 		}
 	})
 
+	t.Run("degenerate name", func(t *testing.T) {
+		for _, dir := range []string{"foo/..", "foo/../.."} {
+			if _, err := parse([]string{"w4-init", dir}, io.Discard); err == nil {
+				t.Errorf("parse(%q) expected an error", dir)
+			}
+		}
+	})
+
 	t.Run("unknown flag", func(t *testing.T) {
 		if _, err := parse([]string{"w4-init", "-nope", "mycart"}, io.Discard); err == nil {
 			t.Error("expected an error")
@@ -263,4 +271,16 @@ func TestReplacer(t *testing.T) {
 			t.Error("replacer modified build.zig")
 		}
 	})
+}
+
+func TestReplaceZONValue(t *testing.T) {
+	data := []byte(".{\n    .name = .old_name,\n    .fingerprint = 0xold, // note\n}\n")
+
+	got := replaceZONValue(data, ".name = ", ".new_name")
+	got = replaceZONValue(got, ".fingerprint = ", "0xnew")
+
+	want := ".{\n    .name = .new_name,\n    .fingerprint = 0xnew, // note\n}\n"
+	if string(got) != want {
+		t.Errorf("replaceZONValue() = %q, want %q", got, want)
+	}
 }

@@ -79,6 +79,10 @@ func parse(args []string, stderr io.Writer) (config, error) {
 	cfg.dir = rest[0]
 	cfg.name = filepath.Base(filepath.Clean(cfg.dir))
 
+	if cfg.name == "." || cfg.name == ".." || cfg.name == string(os.PathSeparator) {
+		return cfg, fmt.Errorf("invalid name %q", cfg.dir)
+	}
+
 	if cfg.title == "" {
 		cfg.title = cfg.name
 	}
@@ -179,8 +183,8 @@ func replacer(cfg config, name string, data []byte) []byte {
 	case "README.md":
 		return replaceOne(data, "w4-zig-cart", cfg.name)
 	case "build.zig.zon":
-		data = replaceOne(data, ".w4_zig_cart", cfg.zon.name)
-		data = replaceOne(data, "0xd686ee44599802d1", cfg.zon.fingerprint)
+		data = replaceZONValue(data, ".name = ", cfg.zon.name)
+		data = replaceZONValue(data, ".fingerprint = ", cfg.zon.fingerprint)
 		return data
 	default:
 		return data
@@ -189,6 +193,28 @@ func replacer(cfg config, name string, data []byte) []byte {
 
 func replaceOne(data []byte, old, new string) []byte {
 	return bytes.Replace(data, []byte(old), []byte(new), 1)
+}
+
+func replaceZONValue(data []byte, prefix, value string) []byte {
+	lines := bytes.Split(data, []byte("\n"))
+
+	for i, line := range lines {
+		text := strings.TrimSpace(string(line))
+		if !strings.HasPrefix(text, prefix) {
+			continue
+		}
+
+		_, after, ok := strings.Cut(strings.TrimPrefix(text, prefix), ",")
+		if !ok {
+			break
+		}
+
+		indent := strings.TrimSuffix(string(line), strings.TrimLeft(string(line), " \t"))
+		lines[i] = []byte(indent + prefix + value + "," + after)
+		break
+	}
+
+	return bytes.Join(lines, []byte("\n"))
 }
 
 func initZON(name string) (ZON, error) {
