@@ -6,6 +6,7 @@ SERVER_PATH=~/public_html/${NAME}
 HOSTNAME=localhost
 BACKUP_PATH=/tmp/
 
+.PHONY: all
 all:
 	zig build
 
