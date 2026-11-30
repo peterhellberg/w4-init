@@ -111,7 +111,7 @@ func run(args []string, stderr io.Writer, getenv func(string) string) error {
 	}
 
 	// Make sure that dir does not already exist
-	if _, err := os.Stat(cfg.dir); err == nil {
+	if _, err = os.Stat(cfg.dir); err == nil {
 		return fmt.Errorf("%q already exists", cfg.dir)
 	} else if !os.IsNotExist(err) {
 		return err
@@ -125,12 +125,12 @@ func run(args []string, stderr io.Writer, getenv func(string) string) error {
 	cfg.zon = zon
 
 	// Create the dir and dir/src
-	if err := os.MkdirAll(filepath.Join(cfg.dir, "src"), os.ModePerm); err != nil {
+	if err = os.MkdirAll(filepath.Join(cfg.dir, "src"), os.ModePerm); err != nil {
 		return err
 	}
 
 	// Enter the new directory
-	if err := os.Chdir(cfg.dir); err != nil {
+	if err = os.Chdir(cfg.dir); err != nil {
 		return err
 	}
 
@@ -139,24 +139,28 @@ func run(args []string, stderr io.Writer, getenv func(string) string) error {
 		return err
 	}
 
+	srcEntries, err := content.ReadDir("content/src")
+	if err != nil {
+		return err
+	}
+
 	for _, e := range entries {
 		if !e.IsDir() {
-			if err := writeFile(cfg, e.Name(), replacer); err != nil {
+			if err = writeFile(cfg, e.Name(), replacer); err != nil {
 				return err
 			}
-		} else {
-			if e.Name() == "src" {
-				srcEntries, err := content.ReadDir("content/src")
-				if err != nil {
-					return err
-				}
 
-				for _, e := range srcEntries {
-					if !e.IsDir() {
-						if err := writeFile(cfg, "src/"+e.Name(), replacer); err != nil {
-							return err
-						}
-					}
+			continue
+		}
+
+		if e.Name() != "src" {
+			continue
+		}
+
+		for _, e := range srcEntries {
+			if !e.IsDir() {
+				if err = writeFile(cfg, "src/"+e.Name(), replacer); err != nil {
+					return err
 				}
 			}
 		}
