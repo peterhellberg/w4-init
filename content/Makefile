@@ -6,8 +6,6 @@ SERVER_PATH=~/public_html/${NAME}
 HOSTNAME=localhost
 BACKUP_PATH=/tmp/
 
-W4 := npx --loglevel=error --yes wasm4
-
 .PHONY: all watch run clean bundle backup deploy
 
 all:
@@ -22,13 +20,8 @@ run:
 clean:
 	rm -rf .zig-cache zig-out bundle zig-pkg
 
-bundle: all
-# HTML
-	@${W4} bundle zig-out/bin/cart.wasm --title ${TITLE} --html bundle/${NAME}.html
-# Linux (ELF)
-	@${W4} bundle zig-out/bin/cart.wasm --title ${TITLE} --linux bundle/${NAME}.elf
-# Windows (PE32+)
-	@${W4} bundle zig-out/bin/cart.wasm --title ${TITLE} --windows bundle/${NAME}.exe
+bundle:
+	@zig build bundle -Dbundle-name=${NAME} -Dbundle-title=${TITLE}
 	@cp zig-out/bin/cart.wasm bundle/${NAME}.wasm
 	@rm -f bundle/${ARCHIVE}
 	@zip -juq bundle/${ARCHIVE} bundle/${NAME}.html bundle/${NAME}.elf bundle/${NAME}.exe bundle/${NAME}.wasm

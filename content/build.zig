@@ -36,19 +36,49 @@ pub fn build(b: *std.Build) !void {
 
     b.installArtifact(exe);
 
-    const run_cmd = b.addSystemCommand(&[_][]const u8{
+    const wasm4 = &[_][]const u8{
         "npx",
         "--loglevel=error",
         "--yes",
         "wasm4",
-        "run",
-        "--no-open",
-        "--no-qr",
-    });
+    };
+
+    const run_cmd = b.addSystemCommand(wasm4);
+    run_cmd.addArgs(&.{ "run", "--no-open", "--no-qr" });
     run_cmd.addFileArg2(exe.getEmittedBin(), .{});
     run_cmd.addPassthruArgs();
     run_cmd.step.dependOn(b.getInstallStep());
 
     const run_step = b.step("run", "Run the cart in WASM-4");
     run_step.dependOn(&run_cmd.step);
+
+    const bundle_name = b.option(
+        []const u8,
+        "bundle-name",
+        "Cart name used for the bundled files",
+    ) orelse "cart";
+
+    const bundle_title = b.option(
+        []const u8,
+        "bundle-title",
+        "Game title embedded in the bundles",
+    ) orelse "WASM-4 Game";
+
+    const bundle_cmd = b.addSystemCommand(wasm4);
+    bundle_cmd.addArgs(&.{
+        "bundle",
+        "--title",
+        bundle_title,
+        "--html",
+        b.fmt("bundle/{s}.html", .{bundle_name}),
+        "--linux",
+        b.fmt("bundle/{s}.elf", .{bundle_name}),
+        "--windows",
+        b.fmt("bundle/{s}.exe", .{bundle_name}),
+    });
+    bundle_cmd.addFileArg2(exe.getEmittedBin(), .{});
+    bundle_cmd.step.dependOn(b.getInstallStep());
+
+    const bundle_step = b.step("bundle", "Bundle the cart for distribution");
+    bundle_step.dependOn(&bundle_cmd.step);
 }
