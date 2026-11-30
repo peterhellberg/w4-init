@@ -44,8 +44,12 @@ pub fn build(b: *std.Build) !void {
     };
 
     const run_cmd = b.addSystemCommand(wasm4);
-    run_cmd.addArgs(&.{ "run", "--no-open", "--no-qr" });
-    run_cmd.addFileArg2(exe.getEmittedBin(), .{});
+    run_cmd.addArgs(&.{
+        "run",
+        "--no-open",
+        "--no-qr",
+        "zig-out/bin/cart.wasm",
+    });
     run_cmd.addPassthruArgs();
     run_cmd.step.dependOn(b.getInstallStep());
 
