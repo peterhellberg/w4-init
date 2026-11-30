@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"hash/crc32"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -101,6 +103,19 @@ func TestParse(t *testing.T) {
 			t.Errorf("parse(-h) error = %v, want flag.ErrHelp", err)
 		}
 	})
+
+	t.Run("usage uses argv0", func(t *testing.T) {
+		var stderr bytes.Buffer
+
+		_, err := parse([]string{"custom-name", "-h"}, &stderr, emptyEnv)
+		if !errors.Is(err, flag.ErrHelp) {
+			t.Fatalf("parse(-h) error = %v, want flag.ErrHelp", err)
+		}
+
+		if !strings.Contains(stderr.String(), "Usage: custom-name") {
+			t.Errorf("usage = %q, want it to start with %q", stderr.String(), "Usage: custom-name")
+		}
+	})
 }
 
 func TestParseEnvDefaults(t *testing.T) {
@@ -158,6 +173,77 @@ func TestParseEnvDefaults(t *testing.T) {
 	})
 }
 
+func TestRun(t *testing.T) {
+	t.Run("creates cart", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+
+		if err := run([]string{"w4-init", "games/mycart"}, io.Discard, emptyEnv); err != nil {
+			t.Fatal(err)
+		}
+
+		// run leaves the working directory inside the generated cart.
+		for _, name := range []string{
+			".gitignore",
+			"Makefile",
+			"README.md",
+			"build.zig",
+			"build.zig.zon",
+			"src/main.zig",
+		} {
+			if _, err := os.ReadFile(name); err != nil {
+				t.Errorf("generated file %s: %v", name, err)
+			}
+		}
+
+		makefile, err := os.ReadFile("Makefile")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.Contains(string(makefile), `NAME="mycart"`) {
+			t.Errorf("Makefile NAME = %q, want %q", makefile, `NAME="mycart"`)
+		}
+
+		zon, err := os.ReadFile("build.zig.zon")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.Contains(string(zon), ".name = .mycart,") {
+			t.Errorf("build.zig.zon missing .mycart name:\n%s", zon)
+		}
+
+		if !strings.Contains(string(zon), ".fingerprint = 0x") {
+			t.Errorf("build.zig.zon missing fingerprint:\n%s", zon)
+		}
+	})
+
+	t.Run("existing dir", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+
+		if err := os.Mkdir("mycart", 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		err := run([]string{"w4-init", "mycart"}, io.Discard, emptyEnv)
+		if err == nil || !strings.Contains(err.Error(), "already exists") {
+			t.Errorf("run(mycart) error = %v, want an already-exists error", err)
+		}
+	})
+
+	t.Run("help", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+
+		if err := run([]string{"w4-init", "-h"}, io.Discard, emptyEnv); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := os.Stat("mycart"); !os.IsNotExist(err) {
+			t.Errorf("run(-h) created a directory: %v", err)
+		}
+	})
+}
+
 func TestZigIdentifier(t *testing.T) {
 	tests := []struct {
 		name, want string
@@ -167,6 +253,7 @@ func TestZigIdentifier(t *testing.T) {
 		{"My Cart", "My_Cart"},
 		{"123", "_123"},
 		{"foo.bar", "foo_bar"},
+		{"café", "caf__"},
 		{"_foo", "_foo"},
 		{"abcdefghijklmnopqrstuvwxyz1234567890", "abcdefghijklmnopqrstuvwxyz123456"},
 		{"12345678901234567890123456789012", "_1234567890123456789012345678901"},
@@ -336,4 +423,12 @@ func TestReplaceZONValue(t *testing.T) {
 	if string(got) != want {
 		t.Errorf("replaceZONValue() = %q, want %q", got, want)
 	}
+
+	t.Run("no comma", func(t *testing.T) {
+		data := []byte(".{\n    .name = .old_name\n}\n")
+
+		if got := replaceZONValue(data, ".name = ", ".new_name"); !slices.Equal(got, data) {
+			t.Errorf("replaceZONValue() = %q, want it unchanged", got)
+		}
+	})
 }
