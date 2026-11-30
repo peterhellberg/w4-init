@@ -2,7 +2,8 @@
     .name = .w4_zig_cart,
     .fingerprint = 0xd686ee44599802d1,
     .version = "0.0.0",
-    .paths = .{""},
+    .minimum_zig_version = "0.17.1",
+    .paths = .{ "build.zig", "build.zig.zon", "src" },
     .dependencies = .{
         .w4 = .{
             .url = "https://github.com/peterhellberg/w4/archive/refs/tags/v0.1.4.tar.gz",
